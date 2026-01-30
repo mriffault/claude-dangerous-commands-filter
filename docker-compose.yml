@@ -1,0 +1,52 @@
+version: "3.8"
+
+services:
+  # Run all tests
+  test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: claude-hook-validator-test
+    environment:
+      - CLAUDE_HOOK_VERBOSE=${VERBOSE:-false}
+      - CLAUDE_HOOK_DRY_RUN=${DRY_RUN:-false}
+    volumes:
+      # Mount scripts for live editing (optional, comment out for production)
+      - ./validate-command-improved.js:/app/validate-command-improved.js:ro
+      - ./test-validation.js:/app/test-validation.js:ro
+
+  # Interactive shell for manual testing
+  shell:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: claude-hook-validator-shell
+    stdin_open: true
+    tty: true
+    entrypoint: /bin/sh
+    volumes:
+      - ./validate-command-improved.js:/app/validate-command-improved.js:ro
+      - ./test-validation.js:/app/test-validation.js:ro
+
+  # Test a single command (use with: docker compose run --rm single "rm -rf /")
+  single:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: claude-hook-validator-single
+    environment:
+      - CLAUDE_HOOK_VERBOSE=true
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        echo '{"tool_name":"Bash","tool_input":{"command":"'"$$CMD"'"}}' | node validate-command-improved.js
+        EXIT_CODE=$$?
+        echo ""
+        if [ $$EXIT_CODE -eq 0 ]; then
+          echo "✅ RESULT: ALLOWED (exit code 0)"
+        else
+          echo "🚫 RESULT: BLOCKED (exit code $$EXIT_CODE)"
+        fi
+    volumes:
+      - ./validate-command-improved.js:/app/validate-command-improved.js:ro
